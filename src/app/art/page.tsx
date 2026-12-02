@@ -5,7 +5,7 @@ import Header from "../components/general/header"
 import SignInForm from "../components/general/signIn"
 import supabase from "../../../utils/general/supabaseclient"
 import AddArt from "../components/art/addArt"
-import { PlusIcon } from "lucide-react"
+import { DownloadIcon, PlusIcon } from "lucide-react"
 import { useMediaQuery } from "react-responsive";
 import Loading from "../components/general/loading"
 import { User } from "@supabase/supabase-js"
@@ -27,6 +27,7 @@ export default function Page() {
   const [loading, setLoading] = useState(true)
   const [user, setUser] = useState<User | null>(null);
   const [activeImage, setActiveImage] = useState<string | undefined>(undefined);
+  const [downloadError, setDownloadError] = useState<string | null>(null);
 
   useEffect(() => {
     const getSession = async () => {
@@ -43,6 +44,30 @@ export default function Page() {
       .select("*")
       .order("date_drawn", { ascending: false })
     if (!error && data) setArt(data)
+  }
+
+  const downloadArt = async (imageUrl: string | undefined, id: string) => {
+    if (!imageUrl) return
+
+    setDownloadError(null)
+    try {
+      const response = await fetch(imageUrl)
+      if (!response.ok) throw new Error(`Image download failed (${response.status})`)
+
+      const image = await response.blob()
+      const objectUrl = URL.createObjectURL(image)
+      const link = document.createElement("a")
+      const filename = decodeURIComponent(new URL(imageUrl).pathname.split("/").pop() || `art-${id}`)
+      link.href = objectUrl
+      link.download = filename
+      document.body.appendChild(link)
+      link.click()
+      link.remove()
+      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000)
+    } catch (error) {
+      console.error("Error downloading art:", error)
+      setDownloadError("Unable to download this artwork. Please try again.")
+    }
   }
 
   useEffect(() => {
@@ -142,6 +167,11 @@ export default function Page() {
             </div>
           </div>
         )}
+        {downloadError && (
+          <p role="alert" className="mt-2 text-sm text-red-400">
+            {downloadError}
+          </p>
+        )}
         {art.length > 0 ? (
           <div className="xs:mt-2 md:mt-6 w-full">
             {Object.entries(
@@ -180,11 +210,25 @@ export default function Page() {
                       key={piece.id}
                       className={
                         pieces.length <= 2
-                          ? "xs:w-1/2 sm:w-auto flex flex-col items-center mb-4 hover:scale-[1.02] transition-transform duration-300 cursor-pointer"
-                          : "break-inside-avoid flex flex-col items-center mb-4 hover:scale-[1.02] transition-transform duration-300 cursor-pointer"
+                          ? "relative xs:w-1/2 sm:w-auto flex flex-col items-center mb-4 hover:scale-[1.02] transition-transform duration-300 cursor-pointer"
+                          : "relative break-inside-avoid flex flex-col items-center mb-4 hover:scale-[1.02] transition-transform duration-300 cursor-pointer"
                       }
                       onClick={() => setActiveImage(piece.image)}
                     >
+                      {user && (
+                        <button
+                          type="button"
+                          aria-label={`Download ${piece.description || "artwork"}`}
+                          title="Download artwork"
+                          onClick={(event) => {
+                            event.stopPropagation()
+                            void downloadArt(piece.image, piece.id)
+                          }}
+                          className="absolute right-2 top-2 z-10 rounded-full bg-black/70 p-2 text-white transition-colors hover:bg-black"
+                        >
+                          <DownloadIcon className="h-4 w-4" />
+                        </button>
+                      )}
                       <img
                         src={piece.image}
                         alt={piece.description || "Art"}
